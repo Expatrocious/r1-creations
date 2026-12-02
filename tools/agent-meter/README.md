@@ -1,9 +1,11 @@
 # agent meter (PC side)
 
 The **Agent Meter** creation (`../../agent-meter/`) shows AI agent usage on the
-rabbit r1 at a glance. For now that's Claude: the 5-hour session and weekly
-limits, with countdowns to when they reset. This folder is the part that runs on
-the PC.
+rabbit r1 at a glance. Claude (5-hour session and weekly limits) and Grok
+(the same weekly or monthly limit the Omarchy bar shows), with countdowns to
+when they reset. Scroll the wheel, or swipe the screen (left or down for the
+next agent, right or up for the previous; a tap on the outer left or right
+edge does the same). This folder is the part that runs on the PC.
 
 ```
 PC: tools/agent-meter/agent_meter.py ──writes──▶ secret gist (usage.json) ◀──reads── r1: agent-meter/ on GitHub Pages
@@ -18,6 +20,8 @@ PC: tools/agent-meter/agent_meter.py ──writes──▶ secret gist (usage.js
   every 2 minutes and writes it to the gist when a number changes, or every
   10 minutes as a heartbeat. Claude usage comes from Claude Code itself
   (`claude -p` with the `get_usage` control request: no prompt, no model call).
+  Grok usage comes from Omarchy's collector (`omarchy-agent-usage-grok
+  --limits-only`), the same source as the bar meter.
   GitHub access is the `gh` CLI's own login. Nothing on the PC is opened to the
   internet.
 

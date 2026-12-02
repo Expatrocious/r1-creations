@@ -395,6 +395,60 @@
   window.addEventListener('sideClick', function () { load(true); });
   window.addEventListener('scrollUp', function () { wheel(-1); });
   window.addEventListener('scrollDown', function () { wheel(1); });
+  // Touchscreen: swipe left or down for the next agent (Grok), right or up for
+  // the previous. A tap on the outer left or right edge does the same. The
+  // wheel still works. A short tap in the middle still toggles the clock.
+  var gesture = null, swiped = false, navAt = 0;
+  function go(dir) {
+    if (Date.now() - navAt < 400) return;
+    navAt = Date.now();
+    swiped = true;
+    wheel(dir);
+  }
+  function gestureStart(x, y, id) { gesture = { x: x, y: y, id: id }; }
+  function gestureMove(x, y, id) {
+    if (!gesture || (id != null && gesture.id !== id) || swiped) return;
+    var dx = x - gesture.x, dy = y - gesture.y;
+    if (Math.abs(dx) < 28 && Math.abs(dy) < 28) return;
+    if (Math.abs(dx) >= Math.abs(dy)) go(dx < 0 ? 1 : -1);
+    else go(dy > 0 ? 1 : -1);
+  }
+  function gestureEnd(x, y, id) {
+    if (!gesture || (id != null && gesture.id !== id)) return;
+    var dx = x - gesture.x, dy = y - gesture.y, sx = gesture.x;
+    gesture = null;
+    if (swiped || Math.hypot(dx, dy) > 18) return;
+    if (sx >= 196) go(1);
+    else if (sx <= 44) go(-1);
+  }
+  var appEl = $('app');
+  appEl.addEventListener('pointerdown', function (e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    gestureStart(e.clientX, e.clientY, e.pointerId);
+  });
+  appEl.addEventListener('pointermove', function (e) { gestureMove(e.clientX, e.clientY, e.pointerId); });
+  appEl.addEventListener('pointerup', function (e) { gestureEnd(e.clientX, e.clientY, e.pointerId); });
+  appEl.addEventListener('pointercancel', function () { gesture = null; });
+  appEl.addEventListener('touchstart', function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (t) gestureStart(t.clientX, t.clientY, 't' + t.identifier);
+  }, { passive: true });
+  appEl.addEventListener('touchmove', function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    gestureMove(t.clientX, t.clientY, 't' + t.identifier);
+    if (swiped && e.cancelable) e.preventDefault();
+  }, { passive: false });
+  appEl.addEventListener('touchend', function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (t) gestureEnd(t.clientX, t.clientY, 't' + t.identifier);
+  });
+  document.addEventListener('click', function (e) {
+    if (!swiped) return;
+    swiped = false;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
   $('footer').addEventListener('click', function () { load(true); });
   $('splash').addEventListener('click', function () { load(true); });
   document.addEventListener('keydown', function (e) {   // a desktop browser, for testing

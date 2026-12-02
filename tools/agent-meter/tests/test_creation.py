@@ -291,6 +291,18 @@ async def main():
             st2 = await c.js("[document.getElementById('agent-name').textContent, document.getElementById('gauges').className, document.getElementById('plan').hidden]")
             check("two agents: two pager dots", st[0] == 2 and st[1] == "claude", str(st))
             check("wheel moves to the next agent", st2[0] == "agent 1" and st2[1] == "single" and st2[2], str(st2))
+            swipe = """(() => {
+              var el = document.getElementById('app');
+              function fire(type, x) {
+                el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: 140, pointerId: 7, pointerType: 'touch' }));
+              }
+              fire('pointerdown', 180);
+              fire('pointermove', 90);
+              fire('pointerup', 90);
+              return document.getElementById('agent-name').textContent;
+            })()"""
+            st3 = await c.js(swipe)
+            check("swipe left moves to the next agent", st3 == "claude", str(st3))
             await shot("05-second-agent")
 
             # 12. the gist was deleted (QR rotated): tells you to scan the new one

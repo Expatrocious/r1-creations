@@ -23,6 +23,9 @@ Agents (add more to AGENTS at the bottom):
   claude   plan limits (5-hour session, week, per-model weeks, extra usage),
            read through Claude Code itself (`claude -p`, control request
            get_usage: no prompt, no model call, no login handling here).
+  grok     plan limits from the same collector the Omarchy bar uses
+           (`omarchy-agent-usage-grok --limits-only`). The r1 already pages
+           between agents with the scroll wheel.
 """
 import json
 import os
@@ -206,6 +209,58 @@ def claude_summary(usage):
     }
 
 
+# ---------------------------------------------------------------- grok
+GROK_PERIODS = {"weekly": 7 * 86400, "monthly": 30 * 86400}
+
+
+def read_grok():
+    """Plan limits from Omarchy's Grok collector (the bar meter's source)."""
+    grok = exe("omarchy-agent-usage-grok", "/usr/bin/omarchy-agent-usage-grok",
+               "/usr/share/omarchy/bin/omarchy-agent-usage-grok")
+    env = child_env()
+    env.setdefault("OMARCHY_PATH", "/usr/share/omarchy")
+    try:
+        proc = subprocess.run([grok, "--limits-only"], capture_output=True, text=True,
+                              timeout=30, env=env)
+    except FileNotFoundError:
+        raise RuntimeError("grok usage collector is not installed")
+    if proc.returncode != 0:
+        tail = (proc.stderr or proc.stdout or "").strip().splitlines()[-1:]
+        raise RuntimeError(("grok usage failed: " + (tail[0] if tail else f"exit {proc.returncode}"))[:160])
+    record = None
+    for line in proc.stdout.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+    if not isinstance(record, dict):
+        raise RuntimeError("grok usage was not JSON")
+    return grok_summary(record)
+
+
+def grok_summary(record):
+    windows = []
+    for w in record.get("limits") or []:
+        if not isinstance(w, dict) or "percent" not in w:
+            continue
+        try:
+            pct = round(max(0.0, min(100.0, float(w["percent"]) * 100)), 1)
+        except (TypeError, ValueError):
+            continue
+        label = str(w.get("label") or "limit").strip().lower()[:20] or "limit"
+        windows.append({"id": label, "label": label, "pct": pct,
+                        "resets_at": when(w.get("resetsAt")),
+                        "period_s": GROK_PERIODS.get(label, 7 * 86400)})
+    status = str(record.get("usageStatusText") or "").strip()
+    if status and not windows:
+        raise RuntimeError(status[:160])
+    plan = str(record.get("tierLabel") or "").strip() or None
+    return {"plan": plan, "windows": windows, "extra": None}
+
+
 def claude_server():
     """Is the always-on Remote Control server (start sessions from the phone) running?"""
     try:
@@ -373,7 +428,7 @@ def qr_payload(conf):
     """What the r1 reads from the install QR (rabbit's creation format)."""
     pages = conf.get("pages") or PAGES
     return json.dumps({"title": "agent meter", "url": creation_url(conf),
-                       "description": "Claude usage at a glance",
+                       "description": "Claude and Grok usage at a glance",
                        "iconUrl": pages + "icon.png", "themeColor": "#ff5300"}, separators=(",", ":"))
 
 
@@ -414,7 +469,8 @@ def main():
         print(__doc__.strip())
 
 
-AGENTS = [Agent("claude", "claude", read_claude, status=claude_server)]
+AGENTS = [Agent("claude", "claude", read_claude, status=claude_server),
+          Agent("grok", "grok", read_grok)]
 
 if __name__ == "__main__":
     main()
